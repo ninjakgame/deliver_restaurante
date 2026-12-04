@@ -1,36 +1,55 @@
-# Plataforma de Delivery — MVP inicial
+# Plataforma de Delivery — versão corrigida para MySQL e Render
 
-Protótipo acadêmico construído a partir da documentação AV2. Inclui cadastro/login por perfil, catálogo de restaurantes e produtos, criação de pedidos, pagamento simulado, painel do restaurante e fluxo básico do entregador.
+Esta versão usa **MySQL** (não usa SQLite nem PostgreSQL). O backend é FastAPI e o frontend é React/Vite.
 
-## Requisitos
-- Docker Engine e Docker Compose plugin instalados.
-- Navegador atualizado.
+## Publicar no Render
 
-## Iniciar no Linux
-1. Extraia o ZIP e abra um terminal dentro da pasta `delivery_mvp`.
-2. Execute: `docker compose up --build`
-3. Aguarde o PostgreSQL ficar saudável e a API iniciar.
-4. Abra `http://localhost:5173`.
-5. Documentação interativa da API: `http://localhost:8000/docs`.
+O projeto deve estar no GitHub mantendo esta estrutura:
+`delivery_mvp/backend` e `delivery_mvp/frontend`.
 
-Para parar: `Ctrl+C`; depois `docker compose down`.
-Para apagar também os dados locais: `docker compose down -v` (ATENÇÃO: remove os dados do banco).
+### 1. Banco MySQL
+O Render não oferece MySQL gerenciado nativamente. Crie/tenha um MySQL em um provedor externo que aceite conexões remotas.
+Crie um banco e um usuário próprios para a aplicação e autorize conexões do Render conforme as regras do provedor.
+Não use `localhost` como host do banco remoto.
 
-## Teste rápido
-1. Cadastre um usuário com perfil **Restaurante**.
-2. Saia e cadastre um usuário com perfil **Cliente**.
-3. Entre como Restaurante e cadastre um produto.
-4. Entre como Cliente, selecione o restaurante, abra o cardápio e faça um pedido.
-5. Use o botão **Pagar (teste)**. Isso apenas simula a aprovação; não cobra dinheiro.
-6. Entre novamente como Restaurante e altere o pedido para **Preparando** e depois **Pronto**.
-7. Cadastre um usuário como **Entregador**, entre com ele e aceite a entrega; finalize pelo painel.
+No Render, configure no serviço da API:
+- `DATABASE_URL`: `mysql+pymysql://USUARIO:SENHA@HOST:3306/NOME_DO_BANCO`
+- `SECRET_KEY`: uma chave longa, aleatória e privada.
+- `CORS_ORIGINS`: URL pública do Static Site, por exemplo `https://seu-site.onrender.com`.
 
-## Serviços incluídos no ambiente local
-- API FastAPI: `http://localhost:8000`
-- PostgreSQL: porta `5432`
-- RabbitMQ Management: `http://localhost:15672` (usuário/senha padrão: `guest` / `guest`)
-- Redis: porta `6379`
-- Frontend React/Vite: `http://localhost:5173`
+Se a senha tiver caracteres especiais (`@`, `:`, `/`, `#` etc.), faça URL-encoding antes de colocá-la na URL.
 
-## Limites desta versão
-Este é um MVP executável para validar os fluxos centrais. A API está organizada por módulos de domínio em um único processo, ainda não é a decomposição final em microsserviços independentes prevista no documento. RabbitMQ e Redis já estão disponíveis no ambiente, mas os consumidores/eventos e cache ainda não foram ligados. Pagamento é simulado; não há integração financeira real, push/SMS/e-mail, geolocalização, aplicativo Flutter, Kubernetes, NGINX Gateway, observabilidade completa, testes de carga ou garantia de 99,9%. Antes de produção, implementar migrações (Alembic), testes, rate limiting, HTTPS, segredos seguros, idempotência persistente e separar serviços/bancos conforme Database-per-Service.
+### 2. API (Web Service)
+- Root Directory: `delivery_mvp/backend`
+- Runtime: Python 3
+- Build Command: `pip install -r requirements.txt`
+- Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+
+### 3. Frontend (Static Site)
+- Root Directory: `delivery_mvp/frontend`
+- Build Command: `npm install && npm run build`
+- Publish Directory: `dist`
+- Environment Variable: `VITE_API_URL` = URL pública da API, sem `/api/v1`.
+  Exemplo: `https://sua-api.onrender.com`
+
+Depois de publicar o frontend, copie a URL dele para `CORS_ORIGINS` na API e faça novo deploy da API.
+
+### 4. Verificação
+- API: abra `https://SUA-API.onrender.com/health` e espere `{"status":"ok","service":"delivery-api"}`.
+- Documentação: `https://SUA-API.onrender.com/docs`.
+
+## Executar localmente com Docker
+Na pasta `delivery_mvp`, execute:
+`docker compose up --build`
+- Frontend: http://localhost:5173
+- API: http://localhost:8000
+- Documentação: http://localhost:8000/docs
+
+Para encerrar: `docker compose down`.
+Os dados do MySQL ficam no volume `mysql_data`. **Não use `docker compose down -v` se quiser preservar o banco.**
+
+## Segurança e observações
+- Altere as senhas de desenvolvimento do Docker antes de qualquer uso público.
+- Nunca envie `.env` ou senhas ao GitHub.
+- A aplicação cria as tabelas na inicialização; para evolução/produção, adote migrações Alembic.
+- Pagamento continua sendo simulado; não há cobrança financeira real.
