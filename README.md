@@ -1,55 +1,50 @@
-# Plataforma de Delivery — versão corrigida para MySQL e Render
+# Plataforma Delivery — MySQL no Render
 
-Esta versão usa **MySQL** (não usa SQLite nem PostgreSQL). O backend é FastAPI e o frontend é React/Vite.
+Esta versão utiliza **MySQL 8.4**, FastAPI e React/Vite. Não utiliza SQLite nem PostgreSQL.
 
-## Publicar no Render
+## Publicação pelo Blueprint
 
-O projeto deve estar no GitHub mantendo esta estrutura:
-`delivery_mvp/backend` e `delivery_mvp/frontend`.
+1. Envie o CONTEÚDO desta pasta `delivery_mvp` para a raiz de um repositório GitHub.
+   O arquivo `render.yaml` precisa ficar na raiz do repositório.
+2. No Render, escolha **New + > Blueprint** e conecte esse repositório.
+3. O Blueprint cria três serviços na região Oregon: `delivery-mysql` (privado),
+   `delivery-api` e `delivery-frontend`.
+4. Quando o Render solicitar `MYSQL_PASSWORD` e `MYSQL_ROOT_PASSWORD`, informe
+   senhas fortes. No serviço `delivery-api`, informe em `MYSQL_PASSWORD`
+   exatamente a mesma senha definida para `MYSQL_PASSWORD` no MySQL.
+5. No serviço `delivery-frontend`, defina `VITE_API_URL` com a URL pública
+   do serviço `delivery-api`, por exemplo `https://delivery-api.onrender.com`.
+6. No serviço `delivery-api`, atualize `CORS_ORIGINS` para a URL pública do
+   frontend, por exemplo `https://delivery-frontend.onrender.com`, e faça redeploy.
 
-### 1. Banco MySQL
-O Render não oferece MySQL gerenciado nativamente. Crie/tenha um MySQL em um provedor externo que aceite conexões remotas.
-Crie um banco e um usuário próprios para a aplicação e autorize conexões do Render conforme as regras do provedor.
-Não use `localhost` como host do banco remoto.
+## Configuração e persistência do MySQL
 
-No Render, configure no serviço da API:
-- `DATABASE_URL`: `mysql+pymysql://USUARIO:SENHA@HOST:3306/NOME_DO_BANCO`
-- `SECRET_KEY`: uma chave longa, aleatória e privada.
-- `CORS_ORIGINS`: URL pública do Static Site, por exemplo `https://seu-site.onrender.com`.
+O serviço `delivery-mysql` é privado e não fica exposto à internet pública.
+O backend conecta pelo hostname privado `delivery-mysql` na porta `3306`.
+O disco persistente é montado em `/var/lib/mysql`, local de dados da imagem oficial.
+Não remova o disco para evitar perda dos dados.
 
-Se a senha tiver caracteres especiais (`@`, `:`, `/`, `#` etc.), faça URL-encoding antes de colocá-la na URL.
+O serviço MySQL e o disco persistente são pagos no Render. O Blueprint usa
+`starter` para o serviço privado e 10 GB de disco; confirme os preços atuais
+antes de criar os recursos.
 
-### 2. API (Web Service)
-- Root Directory: `delivery_mvp/backend`
-- Runtime: Python 3
-- Build Command: `pip install -r requirements.txt`
-- Start Command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+## Importante sobre seus dados locais
 
-### 3. Frontend (Static Site)
-- Root Directory: `delivery_mvp/frontend`
-- Build Command: `npm install && npm run build`
-- Publish Directory: `dist`
-- Environment Variable: `VITE_API_URL` = URL pública da API, sem `/api/v1`.
-  Exemplo: `https://sua-api.onrender.com`
+O MySQL instalado no Ubuntu não é copiado automaticamente para o Render.
+Para migrar dados existentes, faça backup com `mysqldump` e restaure no MySQL
+do Render depois que ele estiver ativo. Não exponha a porta 3306 publicamente.
 
-Depois de publicar o frontend, copie a URL dele para `CORS_ORIGINS` na API e faça novo deploy da API.
+## Testes
 
-### 4. Verificação
-- API: abra `https://SUA-API.onrender.com/health` e espere `{"status":"ok","service":"delivery-api"}`.
-- Documentação: `https://SUA-API.onrender.com/docs`.
+- API: `https://SUA-API.onrender.com/health`
+- Documentação: `https://SUA-API.onrender.com/docs`
 
-## Executar localmente com Docker
-Na pasta `delivery_mvp`, execute:
+## Execução local com Docker
+
+Na pasta do projeto:
 `docker compose up --build`
-- Frontend: http://localhost:5173
-- API: http://localhost:8000
-- Documentação: http://localhost:8000/docs
 
-Para encerrar: `docker compose down`.
-Os dados do MySQL ficam no volume `mysql_data`. **Não use `docker compose down -v` se quiser preservar o banco.**
+O Compose usa MySQL local em Docker para desenvolvimento. Não execute
+`docker compose down -v` se quiser preservar o volume local `mysql_data`.
 
-## Segurança e observações
-- Altere as senhas de desenvolvimento do Docker antes de qualquer uso público.
-- Nunca envie `.env` ou senhas ao GitHub.
-- A aplicação cria as tabelas na inicialização; para evolução/produção, adote migrações Alembic.
-- Pagamento continua sendo simulado; não há cobrança financeira real.
+Nunca envie senhas reais ao GitHub. Não reutilize as senhas de exemplo.
